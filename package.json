@@ -2,7 +2,27 @@
   "name": "shelf",
   "version": "0.1.0",
   "private": true,
-  "description": "An open-source second brain. Dump anything. AI answers from your own thinking.",
+  "description": "Self-hostable web app and MCP server for your personal knowledge. Dump raw text; your AI client connects via MCP and answers grounded in your own thinking. Zero internal LLM calls.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "second-brain",
+    "knowledge-management",
+    "self-hosted",
+    "nextjs",
+    "supabase",
+    "sqlite",
+    "claude"
+  ],
+  "homepage": "https://projects.omrajguru.com/shelf",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/omrajguru/shelf.git"
+  },
+  "bugs": {
+    "url": "https://github.com/omrajguru/shelf/issues"
+  },
+  "author": "Om Rajguru",
   "license": "MIT",
   "scripts": {
     "dev": "next dev",
