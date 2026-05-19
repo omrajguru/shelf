@@ -11,9 +11,6 @@
 - **Project page:** https://projects.omrajguru.com/shelf
 - **Repo:** https://github.com/omrajguru/shelf
 - **Dev notes:** https://omrajguru.com/devnotes/shelf
-- **Full PRD:** [PRD.md](./PRD.md)
-- **Contributor guide:** [CLAUDE.md](./CLAUDE.md)
-
 ---
 
 ## What it is
