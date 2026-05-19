@@ -197,8 +197,8 @@ No categories. No folders. No tags. The AI handles retrieval.
 
 ## Contributing
 
-See [CLAUDE.md](./CLAUDE.md) for project conventions. For new adapters, follow the contract in [`src/adapters/types.ts`](src/adapters/types.ts) and ensure all eight interface methods are implemented before submitting a PR.
+See [Contributing](./CONTRIBUTING.md) for project conventions, adapter requirements, and pull request guidelines.
 
 ## License
 
-MIT.
+This project is licensed under the [MIT License](./LICENSE).
