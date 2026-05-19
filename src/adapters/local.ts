@@ -1,7 +1,38 @@
-import { DatabaseSync } from "node:sqlite";
 import { nanoid } from "nanoid";
 import path from "node:path";
+import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
 import type { Entry, EntryPatch, RawEntry, StorageAdapter } from "@/adapters/types";
+
+// Lazy-loaded constructor for node:sqlite's DatabaseSync.
+//
+// node:sqlite is a Node 22.5+ built-in. Importing it at module top-level would
+// crash on runtimes that don't ship it (e.g. some Vercel function runtimes),
+// which would break the entire app even when the user is using the Supabase
+// adapter. We defer the load until LocalAdapter is actually instantiated.
+type DatabaseSyncCtor = new (filename: string) => DatabaseSyncType;
+let DatabaseSync: DatabaseSyncCtor | null = null;
+
+const loadDatabaseSync = (): DatabaseSyncCtor => {
+  if (DatabaseSync) return DatabaseSync;
+  try {
+    // Use the Node-only `module.createRequire` to keep this load truly lazy:
+    // bundlers that try to statically resolve a top-level `require` won't
+    // touch it, so the local adapter file stays importable on runtimes that
+    // don't ship node:sqlite (e.g. some serverless envs).
+    const { createRequire } = require("node:module") as typeof import("node:module");
+    const nodeRequire = createRequire(__filename);
+    const sqlite = nodeRequire("node:sqlite") as typeof import("node:sqlite");
+    DatabaseSync = sqlite.DatabaseSync as unknown as DatabaseSyncCtor;
+    return DatabaseSync;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      "LocalAdapter could not load node:sqlite. This requires Node 22.5+. " +
+        "If you're on a serverless platform (e.g. Vercel), set SHELF_STORAGE_ADAPTER=supabase. " +
+        `Underlying error: ${message}`,
+    );
+  }
+};
 
 type Row = {
   id: string;
@@ -25,13 +56,14 @@ const rowToEntry = (row: Row): Entry => ({
 
 const DEFAULT_DB_PATH = "./shelf.db";
 
-let cachedDb: DatabaseSync | null = null;
+let cachedDb: DatabaseSyncType | null = null;
 
-const openDb = (): DatabaseSync => {
+const openDb = (): DatabaseSyncType => {
   if (cachedDb) return cachedDb;
+  const Ctor = loadDatabaseSync();
   const raw = process.env.SHELF_LOCAL_DB_PATH || DEFAULT_DB_PATH;
   const abs = path.isAbsolute(raw) ? raw : path.resolve(process.cwd(), raw);
-  const db = new DatabaseSync(abs);
+  const db = new Ctor(abs);
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA foreign_keys = ON");
   initSchema(db);
@@ -39,7 +71,7 @@ const openDb = (): DatabaseSync => {
   return db;
 };
 
-const initSchema = (db: DatabaseSync) => {
+const initSchema = (db: DatabaseSyncType) => {
   db.exec(`
     CREATE TABLE IF NOT EXISTS entries (
       id          TEXT PRIMARY KEY,

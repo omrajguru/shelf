@@ -7,21 +7,136 @@
 
 > An open-source, self-hostable **web app** and **MCP server** for your personal knowledge. Dump raw text into the web UI. Your AI client (Claude.ai, Claude Desktop, any MCP-compatible tool) connects via MCP and pulls from your shelf when answering you.
 
-**Shelf itself has zero LLM calls.** No API keys to run. It is purely storage, search, and an MCP server.
+**Shelf has zero LLM calls.** No API keys to run. It is purely storage, search, and an MCP server.
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fomrajguru%2Fshelf&env=SHELF_STORAGE_ADAPTER,SUPABASE_URL,SUPABASE_ANON_KEY&envDescription=Set%20SHELF_STORAGE_ADAPTER%3Dsupabase%20and%20paste%20your%20Supabase%20project%20URL%20and%20anon%20key.&envLink=https%3A%2F%2Fgithub.com%2Fomrajguru%2Fshelf%2Fblob%2Fmain%2Fdocs%2Fadapters%2Fsupabase.md&project-name=shelf&repository-name=shelf)
 
 - **Project page:** https://projects.omrajguru.com/shelf
 - **Repo:** https://github.com/omrajguru/shelf
 - **Dev notes:** https://omrajguru.com/devnotes/shelf
 ---
 
-## What it is
+## Pick your setup path
 
-Shelf is two things running together:
+| Path | When to use it | Time |
+|---|---|---|
+| **Cloud** (Supabase + Vercel) | You want a Shelf you can hit from any device, and you want Claude.ai (web) to connect to it. No terminal commands needed. | ~10 min |
+| **Local** (SQLite + Claude Desktop) | You want everything on your laptop and you're comfortable in a terminal. | ~3 min |
 
-1. **A web app** — a single screen where you dump raw text (thoughts, essays, notes, voice transcripts) and browse what you've saved. No folders, no tags, no organizing.
-2. **An MCP server** — exposes your shelf to any MCP-compatible AI client through four tools (`shelf_search`, `shelf_dump`, `shelf_rules`, `shelf_pinned`). The AI does retrieval. You only ever dump.
+You can also do **both** at the same time — point your local Claude Desktop at your cloud Supabase and everything stays in sync.
 
-The thesis: the best knowledge base is one you can dump into without thinking and pull from without searching.
+---
+
+## Cloud setup (no code, no terminal)
+
+You need three accounts: GitHub, Supabase (free), Vercel (free, sign in with GitHub). Then:
+
+### 1. Fork this repo
+
+On this page, click **Fork** (top right). Accept defaults. You now have your own `shelf` at `github.com/<you>/shelf`.
+
+### 2. Create a Supabase project
+
+1. Go to [supabase.com](https://supabase.com) → **New project**.
+2. Name it `shelf`. Pick a database password. Pick a region close to you. Click **Create**.
+3. Wait ~30 seconds for it to spin up.
+
+### 3. Apply the database migration
+
+1. In your Supabase project, click **SQL Editor** (left sidebar) → **New query**.
+2. Open [`supabase/migrations/0001_init.sql`](./supabase/migrations/0001_init.sql) in your fork. Copy the whole file.
+3. Paste into the SQL editor. Click **Run**. You should see "Success. No rows returned."
+
+### 4. Grab your Supabase keys
+
+In Supabase: **Settings** (gear icon, bottom left) → **API**. Copy two things:
+
+- **Project URL** (looks like `https://abcd1234.supabase.co`)
+- **anon / public key** (a long `eyJ...` string — **NOT** the service role key)
+
+> Keep these safe but they're not maximally sensitive — the anon key is read/write but only against your own database, and row-level security is on by default.
+
+### 5. Deploy to Vercel
+
+Click the **Deploy with Vercel** button at the top of this README (or go to [vercel.com/new](https://vercel.com/new) and import your fork).
+
+When Vercel asks for environment variables, paste in:
+
+| Name | Value |
+|---|---|
+| `SHELF_STORAGE_ADAPTER` | `supabase` |
+| `SUPABASE_URL` | the Project URL from step 4 |
+| `SUPABASE_ANON_KEY` | the anon key from step 4 |
+
+Click **Deploy**. First build takes 1–2 minutes.
+
+### 6. Visit your shelf
+
+Vercel gives you a URL like `https://shelf-<random>.vercel.app`. Open it. Dump your first entry. It should appear in the list immediately.
+
+Health-check: visit `<your-vercel-url>/api/health` — you should see `{"adapter":"supabase","ok":true,...}`.
+
+### 7. Connect Claude.ai
+
+In Claude.ai: **Settings** → **Connectors** → **Add custom connector**. Fill in:
+
+| Field | Value |
+|---|---|
+| Name | `shelf` |
+| Remote MCP server URL | `<your-vercel-url>/api/mcp` |
+| OAuth Client ID | *leave empty* |
+| OAuth Client Secret | *leave empty* |
+
+Save. Open a new conversation and try one of these prompts — Claude will call the relevant tool automatically:
+
+```
+What's in my shelf?
+```
+```
+Save this to my shelf: I prefer Postgres over MySQL because of better JSON support and stricter types.
+```
+```
+Search my shelf for anything I've written about API design.
+```
+
+You're done. Dump from any device — your laptop, your phone, your tablet — and Claude pulls from it grounded in what you wrote.
+
+---
+
+## Local setup (terminal-friendly)
+
+```bash
+git clone https://github.com/omrajguru/shelf
+cd shelf
+npm install
+cp .env.example .env.local        # no API keys to add
+npm run db:init                   # creates ./shelf.db (SQLite)
+npm run dev                       # web app at http://localhost:3000
+```
+
+In a second terminal:
+
+```bash
+npm run mcp                       # MCP server over stdio
+```
+
+…or skip the second terminal and wire Shelf into **Claude Desktop** so it spawns the MCP server itself. See [`docs/connect-claude.md`](./docs/connect-claude.md) for the exact config.
+
+Requires Node 22.5 or newer (Shelf uses the built-in `node:sqlite`, no native compilation needed).
+
+---
+
+## The five MCP tools
+
+| Tool | What it does |
+|---|---|
+| `shelf_search(query, limit?)` | Full-text search across all entries |
+| `shelf_dump(content, source?)` | Save a new entry |
+| `shelf_rules()` | Returns all entries you've marked as rules — standing instructions for the AI |
+| `shelf_pinned()` | Returns all pinned entries — your most important reference material |
+| `shelf_list(limit?, offset?)` | List entries in reverse-chronological order (pinned first) — useful for "what's in my shelf?" |
+
+The MCP server (whether stdio or `/api/mcp`) and the web app share the same storage adapter and database. Anything you dump in one is immediately visible to the other.
 
 ## What it is not
 
@@ -33,160 +148,80 @@ The thesis: the best knowledge base is one you can dump into without thinking an
 
 ## Tech stack
 
-- **Framework:** Next.js 14 (App Router) — runs as a normal web app on `localhost:3000`
-- **MCP server:** Model Context Protocol SDK over stdio, runs as a separate process via `npm run mcp`
-- **Language:** TypeScript
-- **Styling:** TailwindCSS
-- **State:** Zustand
-- **Default storage:** SQLite via Node's built-in `node:sqlite` — zero external accounts, no native compilation
-- **Cloud storage (optional):** Supabase, AWS — selected at runtime via env var
-- **Search:** Full-text search via each adapter's native capability (SQLite FTS5 for local)
-
-## Quickstart
-
-Requires Node 22.5 or newer (uses Node's built-in `node:sqlite`).
-
-```bash
-npm install
-cp .env.example .env.local        # no API keys needed
-npm run db:init                   # initializes local SQLite (default adapter)
-npm run dev                       # web app at http://localhost:3000
-```
-
-Open `http://localhost:3000`. Dump your first entry.
-
-Then, in a second terminal:
-
-```bash
-npm run mcp                       # MCP server over stdio
-```
-
-…or wire it into an MCP client directly (see below) so the client spawns it.
-
-## Connecting an AI client via MCP
-
-The MCP server speaks the standard Model Context Protocol over stdio, so any MCP-compatible client can connect.
-
-### Claude Desktop
-
-Edit your Claude Desktop config (usually `claude_desktop_config.json`):
-
-```json
-{
-  "mcpServers": {
-    "shelf": {
-      "command": "npx",
-      "args": ["tsx", "src/mcp/server.ts"],
-      "cwd": "/absolute/path/to/shelf"
-    }
-  }
-}
-```
-
-Restart Claude Desktop. You'll see `shelf_search`, `shelf_dump`, `shelf_rules`, and `shelf_pinned` available as tools. Ask Claude anything — when relevant, it will pull from your shelf automatically.
-
-### Other MCP clients
-
-Any MCP client that supports a stdio server can use Shelf. Point it at `npx tsx src/mcp/server.ts` running in the project directory.
-
-## MCP tools exposed
-
-| Tool | Description |
-|---|---|
-| `shelf_search(query, limit?)` | Full-text search across all entries |
-| `shelf_dump(content, source?)` | Save a new entry to the shelf |
-| `shelf_rules()` | Returns all entries marked as rules (standing instructions) |
-| `shelf_pinned()` | Returns all entries marked as pinned (key reference material) |
-
-The MCP server and the web app share the same storage adapter and DB file — anything you dump in the web UI is immediately available to the AI client, and anything the AI saves via `shelf_dump` shows up in the web UI on next refresh.
-
-## Configuration
-
-All config is via environment variables in `.env.local`. See [`.env.example`](./.env.example).
-
-```env
-# Pick a storage adapter (default: local)
-SHELF_STORAGE_ADAPTER=local        # local | supabase | aws
-
-# Local adapter (optional override)
-SHELF_LOCAL_DB_PATH=./shelf.db
-```
-
-Adapter-specific vars are ignored unless that adapter is active. `.env.local` is git-ignored, never committed. **No AI or LLM keys are needed anywhere.**
+- **Framework:** Next.js 14 (App Router for the web app, Pages Router for `/api/mcp`)
+- **MCP:** `@modelcontextprotocol/sdk` — stdio for Claude Desktop, Streamable HTTP for Claude.ai
+- **Language:** TypeScript · **Styling:** TailwindCSS · **State:** Zustand
+- **Default storage:** SQLite via Node's built-in `node:sqlite` (no native compilation, no install)
+- **Cloud storage:** Supabase (full implementation) · AWS (stub)
 
 ## Storage adapters
 
 Switch via `SHELF_STORAGE_ADAPTER`:
 
-| Adapter | Status | Notes |
+| Adapter | Status | Setup |
 |---|---|---|
-| `local` (default) | Working | SQLite at `./shelf.db`. Zero config, zero accounts. |
-| `supabase` | Stub | Implement [`src/adapters/supabase.ts`](src/adapters/supabase.ts). |
-| `aws` | Stub | Implement [`src/adapters/aws.ts`](src/adapters/aws.ts). |
+| `local` (default) | Working | Zero config. Used for local dev. |
+| `supabase` | Working | [`docs/adapters/supabase.md`](./docs/adapters/supabase.md). Used for cloud / Vercel deploys. |
+| `aws` | Stub | Open issue or PR if you want to contribute one. |
 
-Every adapter implements the same `StorageAdapter` interface in [`src/adapters/types.ts`](src/adapters/types.ts). Contributing a new one is a well-scoped task — see the stub files for the contract.
+Every adapter implements [`StorageAdapter`](./src/adapters/types.ts) — adding a new one is a well-scoped contribution.
 
-## App structure
+## Project structure
 
 ```
 src/
 ├── adapters/                  # StorageAdapter implementations + factory
 │   ├── types.ts
-│   ├── local.ts               # SQLite via Node's built-in node:sqlite
-│   ├── supabase.ts            # stub
+│   ├── local.ts               # node:sqlite (lazy-loaded so Vercel builds don't choke)
+│   ├── supabase.ts            # @supabase/supabase-js + Postgres FTS
 │   ├── aws.ts                 # stub
 │   └── index.ts
-├── app/
+├── app/                       # App Router — web UI + non-MCP API routes
 │   ├── api/
-│   │   ├── entries/route.ts   # POST save, GET list
-│   │   ├── entries/[id]/route.ts  # GET, PATCH (pin/rule), DELETE
-│   │   ├── search/route.ts    # GET full-text search
-│   │   └── health/route.ts    # adapter health check
+│   │   ├── entries/route.ts
+│   │   ├── entries/[id]/route.ts
+│   │   ├── search/route.ts
+│   │   └── health/route.ts
 │   ├── layout.tsx
 │   ├── page.tsx               # single-screen: dump + list
 │   └── globals.css
+├── pages/                     # Pages Router — required for raw Node req/res
+│   └── api/mcp.ts             # Streamable HTTP MCP transport
 ├── components/
 │   ├── layout/Navbar.tsx
 │   ├── shelf/                 # DumpBox, EntryList, EntryDetail
 │   └── ui/                    # Container, Button
-├── lib/
-│   └── utils.ts
+├── lib/utils.ts
 ├── mcp/
-│   ├── server.ts              # MCP entry point (stdio transport)
-│   ├── format.ts              # entry → text formatting for MCP responses
-│   └── tools/                 # shelf_search, shelf_dump, shelf_rules, shelf_pinned
-└── store/
-    └── shelf.ts               # Zustand client store
+│   ├── server.ts              # stdio transport entry (npm run mcp)
+│   ├── build-server.ts        # shared tool registration (used by both transports)
+│   ├── format.ts
+│   └── tools/                 # search, dump, rules, pinned, list
+└── store/shelf.ts             # Zustand
+supabase/
+└── migrations/0001_init.sql   # paste-into-SQL-editor migration
+docs/
+├── adapters/supabase.md
+├── deploy-vercel.md
+└── connect-claude.md
 ```
-
-## Data model
-
-A single `Entry` type across every adapter:
-
-```ts
-type Entry = {
-  id: string
-  content: string       // raw text, stored exactly as written
-  created_at: string    // ISO timestamp
-  updated_at: string
-  source?: string       // optional label (e.g. "voice note", "essay")
-  pinned: boolean       // returned by shelf_pinned()
-  rule: boolean         // returned by shelf_rules()
-}
-```
-
-No categories. No folders. No tags. The AI handles retrieval.
 
 ## Scripts
 
 | Script | Purpose |
 |---|---|
-| `npm run dev` | Start the web app at `http://localhost:3000` |
-| `npm run mcp` | Start the MCP server (stdio) |
-| `npm run build` | Production build of the web app |
+| `npm run dev` | Web app at `http://localhost:3000` (and `/api/mcp` for remote MCP) |
+| `npm run mcp` | MCP server over stdio (for Claude Desktop) |
+| `npm run build` | Production build |
 | `npm run start` | Run the production build |
-| `npm run db:init` | Initialize the local SQLite database |
+| `npm run db:init` | Initialize the local SQLite DB |
 | `npm run lint` | ESLint |
+
+## Customizing your fork
+
+- **Branding** — `src/components/layout/Navbar.tsx` uses the generic lucide `Library` icon. Swap it for your own logo.
+- **Home copy** — `src/app/page.tsx` has the headline and subheading. Edit them however you like.
+- **Source-label suggestions** — `src/components/shelf/DumpBox.tsx` has the `SOURCE_SUGGESTIONS` array.
 
 ## Open source principles
 
