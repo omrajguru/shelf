@@ -49,9 +49,9 @@ interface StorageAdapter {
 ```
 
 Adapters:
-- `local.ts` - Default. SQLite via better-sqlite3. Zero config, zero accounts.
-- `supabase.ts` - Supabase adapter using Postgres full-text search.
-- `aws.ts` - AWS adapter using DynamoDB + OpenSearch.
+- `local.ts` - Default. SQLite via Node's built-in `node:sqlite` (Node 22.5+). Zero config, zero accounts. The `node:sqlite` module is lazy-loaded so this file is safe to import on runtimes that don't ship it (e.g. Vercel functions running the Supabase adapter).
+- `supabase.ts` - Working. Uses `@supabase/supabase-js` + the `search_entries` Postgres RPC (defined in `supabase/migrations/0001_init.sql`) for full-text search, with an ILIKE fallback.
+- `aws.ts` - Stub. DynamoDB + OpenSearch design; needs a contributor.
 
 Active adapter set via `SHELF_STORAGE_ADAPTER` env var (`local` | `supabase` | `aws`). Default is `local`.
 
@@ -64,39 +64,62 @@ Tools exposed:
 - `shelf_dump(content: string, source?: string)` - save a new entry
 - `shelf_rules()` - returns all entries marked as rules
 - `shelf_pinned()` - returns all entries marked as pinned
+- `shelf_list(limit?: number, offset?: number)` - lists entries in reverse-chronological order (pinned first)
 
-Run alongside the web app: `npm run mcp`
+Two transports, registering the **same** five tools (registration lives in `src/mcp/build-server.ts`):
+- **stdio** for Claude Desktop. Run with `npm run mcp`.
+- **Streamable HTTP** for Claude.ai (web) and other remote MCP clients. Exposed at `/api/mcp` whenever the Next.js app is running (locally via `npm run dev`, or on Vercel after deploy).
 
-Users connect their AI client (e.g. Claude.ai) to the MCP server. From that point, the AI can search and retrieve from their shelf naturally during any conversation.
+The HTTP route lives at `src/pages/api/mcp.ts` (Pages Router — `StreamableHTTPServerTransport` requires raw Node `IncomingMessage`/`ServerResponse`, which App Router doesn't expose).
 
 ## App Structure
 
 ```
 src/
-  app/
-    page.tsx                  # Home: dump box + entry list
+  app/                          # App Router — web UI + non-MCP API routes
+    page.tsx                    # Home: dump box + entry list
     api/
-      entries/route.ts        # POST save, GET list, PATCH update, DELETE
-      search/route.ts         # GET search (used by MCP and web UI)
-      health/route.ts         # Adapter health check
+      entries/route.ts          # POST save, GET list
+      entries/[id]/route.ts     # GET, PATCH (pin/rule), DELETE
+      search/route.ts           # GET full-text search (used by web UI)
+      health/route.ts           # Adapter health check
+  pages/                        # Pages Router — required for raw Node req/res
+    api/
+      mcp.ts                    # Streamable HTTP MCP transport (Claude.ai etc.)
   adapters/
-    index.ts                  # Adapter factory based on env var
-    local.ts
-    supabase.ts
-    aws.ts
+    types.ts                    # StorageAdapter interface
+    index.ts                    # Adapter factory based on SHELF_STORAGE_ADAPTER
+    local.ts                    # node:sqlite (lazy-loaded — Vercel-safe)
+    supabase.ts                 # @supabase/supabase-js + Postgres FTS
+    aws.ts                      # stub
   components/
-    DumpBox.tsx               # Raw text input
-    EntryList.tsx             # Browsable, searchable list
-    EntryDetail.tsx           # Full entry view, pin/rule toggles
+    layout/
+      Navbar.tsx
+    shelf/
+      DumpBox.tsx               # Raw text input
+      EntryList.tsx             # Browsable, searchable list
+      EntryDetail.tsx           # Full entry view, pin/rule toggles
+    ui/
+      Container.tsx, Button.tsx
   mcp/
-    server.ts                 # MCP server entry point
+    server.ts                   # stdio entry point — npm run mcp
+    build-server.ts             # shared tool registration (both transports)
+    format.ts                   # entry → text formatting for MCP responses
     tools/
       search.ts
       dump.ts
       rules.ts
       pinned.ts
+      list.ts
   store/
-    shelf.ts                  # Zustand store
+    shelf.ts                    # Zustand store
+supabase/
+  migrations/
+    0001_init.sql               # paste-into-SQL-editor migration
+docs/
+  adapters/supabase.md
+  deploy-vercel.md
+  connect-claude.md
 ```
 
 ## Data Model
