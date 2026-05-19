@@ -1,5 +1,9 @@
 # shelf
 
+<div align="center">
+  <img src="./shelf-banner.png" alt="Shelf — self-hostable personal knowledge web app and MCP server banner" width="100%" />
+</div>
+
 > An open-source, self-hostable **web app** and **MCP server** for your personal knowledge. Dump raw text into the web UI. Your AI client (Claude.ai, Claude Desktop, any MCP-compatible tool) connects via MCP and pulls from your shelf when answering you.
 
 **Shelf itself has zero LLM calls.** No API keys to run. It is purely storage, search, and an MCP server.
